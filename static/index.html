@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Employee Leave Management</title>
+  <style>
+    :root {
+      font-family: Arial, sans-serif;
+      color: #172033;
+      background: #f4f7fb;
+    }
+    body {
+      margin: 0;
+    }
+    header {
+      background: #243b53;
+      color: white;
+      padding: 18px 32px;
+    }
+    main {
+      max-width: 980px;
+      margin: 32px auto;
+      padding: 0 16px;
+    }
+    .card {
+      background: white;
+      border-radius: 8px;
+      box-shadow: 0 2px 10px rgba(23, 32, 51, 0.08);
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+    form {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+    }
+    label {
+      font-size: 14px;
+      font-weight: bold;
+    }
+    input, select, button {
+      box-sizing: border-box;
+      width: 100%;
+      margin-top: 6px;
+      padding: 9px;
+    }
+    button {
+      border: 0;
+      border-radius: 5px;
+      background: #2563eb;
+      color: white;
+      cursor: pointer;
+    }
+    button.approve { background: #15803d; }
+    button.reject { background: #dc2626; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    th, td {
+      border-bottom: 1px solid #e5e7eb;
+      padding: 10px;
+      text-align: left;
+    }
+    .actions {
+      display: flex;
+      gap: 6px;
+      min-width: 150px;
+    }
+    @media (max-width: 700px) {
+      form { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header><h1>Employee Leave Management</h1></header>
+  <main>
+    <section class="card">
+      <h2>Create Leave Request</h2>
+      <form id="leave-form">
+        <label>Request ID
+          <input id="request_id" type="number" min="1" required>
+        </label>
+        <label>Employee Name
+          <input id="employee_name" required>
+        </label>
+        <label>Leave Type
+          <input id="leave_type" required>
+        </label>
+        <label>Days
+          <input id="days" type="number" min="1" required>
+          <button type="submit">Submit Request</button>
+        </label>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Leave Requests</h2>
+      <label>Filter by leave type
+        <input id="filter" placeholder="e.g. Sick">
+      </label>
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Employee</th>
+            <th>Leave Type</th>
+            <th>Days</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="leave-rows"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+    const form = document.getElementById("leave-form");
+    const filter = document.getElementById("filter");
+    const rows = document.getElementById("leave-rows");
+
+    async function loadLeaves() {
+      const leaveType = filter.value.trim();
+      const url = leaveType
+        ? `/leaves?leave_type=${encodeURIComponent(leaveType)}`
+        : "/leaves";
+      const response = await fetch(url);
+      const data = await response.json();
+      rows.innerHTML = "";
+
+      for (const leave of data.employees || []) {
+        const row = document.createElement("tr");
+        row.innerHTML = `
+          <td>${leave.request_id}</td>
+          <td>${leave.employee_name}</td>
+          <td>${leave.leave_type}</td>
+          <td>${leave.days}</td>
+          <td>${leave.status}</td>
+          <td>
+            <div class="actions">
+              <button class="approve" data-action="approved" data-id="${leave.request_id}">Approve</button>
+              <button class="reject" data-action="rejected" data-id="${leave.request_id}">Reject</button>
+            </div>
+          </td>
+        `;
+        rows.appendChild(row);
+      }
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const leave = {
+        request_id: Number(document.getElementById("request_id").value),
+        employee_name: document.getElementById("employee_name").value,
+        leave_type: document.getElementById("leave_type").value,
+        days: Number(document.getElementById("days").value)
+      };
+      const response = await fetch("/leaves", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(leave)
+      });
+      if (!response.ok) {
+        alert(await response.text());
+        return;
+      }
+      form.reset();
+      await loadLeaves();
+    });
+
+    filter.addEventListener("input", loadLeaves);
+
+    rows.addEventListener("click", async (event) => {
+      const button = event.target.closest("button[data-action]");
+      if (!button) return;
+      await fetch(
+        `/leaves/${button.dataset.id}/status?status=${button.dataset.action}`,
+        {method: "PATCH"}
+      );
+      await loadLeaves();
+    });
+
+    loadLeaves();
+  </script>
+</body>
+</html>
